@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import inspect
 import json
+import sys
+import types
 from contextlib import asynccontextmanager
 from unittest.mock import AsyncMock, MagicMock
 
@@ -22,6 +24,7 @@ from custom_components.ezviz_cloud.snapshot import (
     async_ps_to_mp4,
     decrypt_packs,
     keep_video,
+    nal_header_size,
     parameter_set_reads,
 )
 
@@ -136,7 +139,7 @@ def test_decrypt_packs_decrypts_together_and_cuts_back(monkeypatch: pytest.Monke
     calls = []
     monkeypatch.setattr(
         "custom_components.ezviz_cloud.snapshot._decrypt",
-        lambda ps, code, codec: calls.append((ps, code, codec)) or ps.upper(),
+        lambda ps, code, codec, header: calls.append((ps, code, codec)) or ps.upper(),
     )
     assert decrypt_packs([b"ab", b"cde"], "KEY", "h264") == [b"AB", b"CDE"]
     assert calls == [(b"abcde", "KEY", "h264")]
@@ -318,6 +321,52 @@ def test_decrypt_uses_pyezvizapi(monkeypatch: pytest.MonkeyPatch, codec: str, he
     assert _decrypt(b"ps-", "KEY", codec) == b"ps-KEY" + bytes([header])
 
 
+def test_decrypt_passes_the_header_size_it_is_given(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        "pyezvizapi.decrypt_hikvision_ps_video",
+        lambda ps, code, nalu_header_size: ps + bytes([nalu_header_size]),
+    )
+    assert _decrypt(b"ps-", "KEY", "h264", 0) == b"ps-\x00"
+    assert decrypt_packs([b"ps-"], "KEY", "h264", 0) == [b"ps-"]  # cut back to its own length
+
+
+@pytest.mark.parametrize(
+    ("codec", "detected", "size"),
+    [("h264", 0, 0), ("h264", 1, 1), ("h264", 2, 1), ("hevc", 0, 2)],
+)
+def test_nal_header_size_asks_pyezvizapi_for_h264_only(
+    monkeypatch: pytest.MonkeyPatch, codec: str, detected: int, size: int
+) -> None:
+    """Only an H.264 header that the code decrypts counts as encrypted; H.265 is left alone."""
+    calls = []
+
+    def detect(data: bytes, key: str, *, default: int) -> int:
+        calls.append((data, key, default))
+        return detected
+
+    monkeypatch.setattr("pyezvizapi.detect_hikvision_ps_video_nalu_header_size", detect)
+    assert nal_header_size(b"pack", "KEY", codec) == size
+    assert calls == ([(b"pack", "KEY", 1)] if codec == "h264" else [])
+
+
+def test_nal_header_size_without_the_detection_keeps_the_clear_header(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """pyezvizapi 1.x has no detection: H.264 is read the way it always was."""
+    monkeypatch.setitem(sys.modules, "pyezvizapi", types.ModuleType("pyezvizapi"))
+    assert nal_header_size(b"pack", "KEY", "h264") == 1
+
+
+def test_pyezvizapi_still_has_the_detection_we_call() -> None:
+    from pyezvizapi import detect_hikvision_ps_video_nalu_header_size
+
+    params = inspect.signature(detect_hikvision_ps_video_nalu_header_size).parameters
+    assert "default" in params
+    assert len([p for p in params.values() if p.default is p.empty]) == 2
+    # Nothing to go by in a pack without video: the default comes back.
+    assert detect_hikvision_ps_video_nalu_header_size(b"", "KEY", default=1) == 1
+
+
 def test_pyezvizapi_still_has_the_decrypt_we_call() -> None:
     from pyezvizapi import decrypt_hikvision_ps_video
 
@@ -328,7 +377,8 @@ def test_pyezvizapi_still_has_the_decrypt_we_call() -> None:
 
 def test_decrypt_packs_cuts_three_packs_back_in_place(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
-        "custom_components.ezviz_cloud.snapshot._decrypt", lambda ps, code, codec: ps.upper()
+        "custom_components.ezviz_cloud.snapshot._decrypt",
+        lambda ps, code, codec, header: ps.upper(),
     )
     assert decrypt_packs([b"ab", b"cde", b"f", b"gh"], "KEY", "h264") == [
         b"AB",

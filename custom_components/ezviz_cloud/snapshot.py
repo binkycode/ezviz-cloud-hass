@@ -455,7 +455,9 @@ def keep_video(pack: bytes, stream_id: int) -> bytes:
     return bytes(out)
 
 
-def decrypt_packs(packs: list[bytes], code: str | None, codec: str) -> list[bytes]:
+def decrypt_packs(
+    packs: list[bytes], code: str | None, codec: str, header: int | None = None
+) -> list[bytes]:
     """Decrypt whole packs in one go, then cut them back apart. Blocking (CPU-bound).
 
     Decryption keeps every byte in place, and no NAL unit spans two packs, so
@@ -463,7 +465,7 @@ def decrypt_packs(packs: list[bytes], code: str | None, codec: str) -> list[byte
     """
     if not code:
         return packs
-    clear = _decrypt(b"".join(packs), code, codec)
+    clear = _decrypt(b"".join(packs), code, codec, header)
     out, pos = [], 0
     for pack in packs:
         out.append(clear[pos : pos + len(pack)])
@@ -559,15 +561,36 @@ async def _ffmpeg(ffmpeg_bin: str, ps: bytes, *output: str) -> tuple[bytes, str]
     return out, err.decode(errors="replace").strip()
 
 
-def _decrypt(ps: bytes, code: str, codec: str) -> bytes:
+def nal_header_size(pack: bytes, code: str, codec: str) -> int:
+    """How many bytes of each NAL header a keyframe ``pack`` leaves in the clear.
+
+    Two in H.265, one in H.264; some H.264 cameras (the DB1 doorbell) encrypt the
+    header too, and then it is none. pyezvizapi tells the two H.264 layouts apart
+    by trying the code on the headers; a wrong code reads as the usual layout.
+    """
+    if codec != "h264":
+        return 2
+    try:
+        from pyezvizapi import (  # type: ignore[attr-defined]
+            detect_hikvision_ps_video_nalu_header_size as detect,
+        )
+    except ImportError:  # pyezvizapi 1.x
+        return 1
+    return 0 if detect(pack, code, default=1) == 0 else 1
+
+
+def _decrypt(ps: bytes, code: str, codec: str, header: int | None = None) -> bytes:
     """Decrypt the encrypted NAL bodies with the verification code (pyezvizapi).
 
-    The NAL header stays in the clear: two bytes in H.265, one in H.264.
+    ``header`` is the size of the NAL header left in the clear (see
+    ``nal_header_size``); by default two bytes in H.265, one in H.264.
     """
     # Top-level name: 1.x keeps it in cloud_stream/stream, 2.x in streaming.media
     from pyezvizapi import decrypt_hikvision_ps_video  # type: ignore[attr-defined]
 
-    return decrypt_hikvision_ps_video(ps, code, nalu_header_size=1 if codec == "h264" else 2)
+    if header is None:
+        header = 1 if codec == "h264" else 2
+    return decrypt_hikvision_ps_video(ps, code, nalu_header_size=header)
 
 
 def _psm_video_codec(psm: bytes) -> str | None:
