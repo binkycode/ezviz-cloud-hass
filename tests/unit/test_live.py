@@ -430,6 +430,19 @@ async def test_each_open_tells_whether_the_video_can_be_read(
     assert told == readable
 
 
+async def test_a_code_changed_while_it_was_tried_is_not_told(upstream: _Upstream) -> None:
+    told: list[bool] = []
+    stream = _stream("OLD", told.append)
+
+    def decrypt(packs: list[bytes], code: str | None, codec: str) -> list[bytes]:
+        stream._code = lambda: None  # removed in the options meanwhile
+        return packs
+
+    with patch.object(live, "decrypt_packs", decrypt):
+        await _first_frame(stream, upstream, IMKH + _gop(b"stale") + _gop(NOISE_SET) + PACK)
+    assert told == []
+
+
 async def test_without_a_code_nothing_is_told(upstream: _Upstream) -> None:
     told: list[bool] = []
     await _first_frame(

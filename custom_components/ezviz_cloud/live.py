@@ -270,7 +270,7 @@ class LiveStream:
                             decrypt_packs, [p for p, _ in kept], code, packs.codec
                         )
                         if code and not checked:
-                            unused = self._code_unused(kept, clear, packs.codec)
+                            unused = self._code_unused(kept, clear, packs.codec, code)
                             checked = unused is not None
                             if unused:
                                 code, clear = None, [p for p, _ in kept]
@@ -305,7 +305,7 @@ class LiveStream:
                 queue.put_nowait(end)
 
     def _code_unused(
-        self, kept: list[tuple[bytes, bool]], clear: list[bytes], codec: str
+        self, kept: list[tuple[bytes, bool]], clear: list[bytes], codec: str, code: str
     ) -> bool | None:
         """Try the code against a keyframe; True when the video needs none.
 
@@ -327,7 +327,8 @@ class LiveStream:
                 "yes" if sent else "no",
                 "yes" if fits else "no",
             )
-            if self._on_code_checked is not None:
+            # A code changed while this one was being tried says nothing about the new one.
+            if self._on_code_checked is not None and self._code() == code:
                 self._on_code_checked(bool(sent or fits))
             if sent and not fits:
                 self._warn_once(

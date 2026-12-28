@@ -259,7 +259,11 @@ class EzvizCloudOptionsFlow(OptionsFlow):
                 else:
                     codes.pop(user_input[CONF_SERIAL], None)
                 # The next time the camera streams it comes back if this one doesn't fit either.
-                ir.async_delete_issue(self.hass, DOMAIN, wrong_code_issue(user_input[CONF_SERIAL]))
+                ir.async_delete_issue(
+                    self.hass,
+                    DOMAIN,
+                    wrong_code_issue(self.config_entry.entry_id, user_input[CONF_SERIAL]),
+                )
                 return self.async_create_entry(
                     data={**self.config_entry.options, CONF_CODES: codes}
                 )

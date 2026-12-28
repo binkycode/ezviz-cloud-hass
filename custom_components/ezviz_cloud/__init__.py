@@ -200,12 +200,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: EzvizCloudConfigEntry) -
 
         def _on_code_checked(readable: bool, camera: Camera = camera) -> None:
             if readable:
-                ir.async_delete_issue(hass, DOMAIN, wrong_code_issue(camera.serial))
+                ir.async_delete_issue(hass, DOMAIN, wrong_code_issue(entry.entry_id, camera.serial))
                 return
             ir.async_create_issue(
                 hass,
                 DOMAIN,
-                wrong_code_issue(camera.serial),
+                wrong_code_issue(entry.entry_id, camera.serial),
                 is_fixable=False,
                 learn_more_url=TROUBLESHOOTING_URL,
                 severity=ir.IssueSeverity.WARNING,
@@ -279,4 +279,4 @@ async def async_remove_entry(hass: HomeAssistant, entry: EzvizCloudConfigEntry) 
     Not done on unload: a reload would bring back a repair the user ignored.
     """
     for serial in entry.options.get(CONF_CODES, {}):
-        ir.async_delete_issue(hass, DOMAIN, wrong_code_issue(serial))
+        ir.async_delete_issue(hass, DOMAIN, wrong_code_issue(entry.entry_id, serial))

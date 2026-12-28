@@ -291,8 +291,8 @@ async def test_a_code_that_does_not_fit_shows_a_repair_until_the_video_reads() -
     streams = entry.runtime_data.streams
     for stream in streams.values():
         stream._on_code_checked(False)
-    assert {i for _, i in registry.issues} == {"wrong_code_BK1", "wrong_code_BK2"}
-    issue = registry.async_get_issue("ezviz_cloud", "wrong_code_BK1")
+    assert {i for _, i in registry.issues} == {"wrong_code_this_BK1", "wrong_code_this_BK2"}
+    issue = registry.async_get_issue("ezviz_cloud", "wrong_code_this_BK1")
     assert issue is not None
     assert issue.translation_placeholders == {
         "name": streams["BK1"].camera.name,
@@ -300,7 +300,7 @@ async def test_a_code_that_does_not_fit_shows_a_repair_until_the_video_reads() -
     }
     # Only the camera whose video reads again loses its repair.
     streams["BK1"]._on_code_checked(True)
-    assert {i for _, i in registry.issues} == {"wrong_code_BK2"}
+    assert {i for _, i in registry.issues} == {"wrong_code_this_BK2"}
 
 
 async def test_an_ignored_repair_stays_ignored_until_the_entry_is_removed() -> None:
@@ -309,13 +309,17 @@ async def test_an_ignored_repair_stays_ignored_until_the_entry_is_removed() -> N
     told = entry.runtime_data.streams["BK1"]._on_code_checked
     told(False)
     with patch("homeassistant.helpers.issue_registry.ha_version", "2026.12.0"):
-        registry.async_ignore("ezviz_cloud", "wrong_code_BK1", True)
+        registry.async_ignore("ezviz_cloud", "wrong_code_this_BK1", True)
     hass.config_entries.async_unload_platforms = AsyncMock(return_value=True)
     await ezviz_cloud.async_unload_entry(hass, entry)
     told(False)  # opened again after a reload, still with the same code
-    issue = registry.async_get_issue("ezviz_cloud", "wrong_code_BK1")
+    issue = registry.async_get_issue("ezviz_cloud", "wrong_code_this_BK1")
     assert issue is not None
     assert issue.dismissed_version
+    # Another account that lists the same camera leaves this one's repair alone.
+    other = MagicMock(entry_id="other", options=entry.options)
+    await ezviz_cloud.async_remove_entry(hass, other)
+    assert registry.issues
     await ezviz_cloud.async_remove_entry(hass, entry)
     assert not registry.issues
 

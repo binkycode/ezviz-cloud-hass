@@ -473,7 +473,9 @@ async def test_saving_a_code_drops_its_repair(code: str, gone: bool) -> None:
     ):
         await flow.async_step_codes({"serial": "BK1", "code": code})
     if gone:
-        delete.assert_called_once_with(flow.hass, "ezviz_cloud", "wrong_code_BK1")
+        delete.assert_called_once_with(
+            flow.hass, "ezviz_cloud", f"wrong_code_{flow.config_entry.entry_id}_BK1"
+        )
     else:
         delete.assert_not_called()
     # Trying a code out never raises a repair about it.
