@@ -322,12 +322,16 @@ def test_decrypt_uses_pyezvizapi(monkeypatch: pytest.MonkeyPatch, codec: str, he
 
 
 def test_decrypt_passes_the_header_size_it_is_given(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(
-        "pyezvizapi.decrypt_hikvision_ps_video",
-        lambda ps, code, nalu_header_size: ps + bytes([nalu_header_size]),
-    )
-    assert _decrypt(b"ps-", "KEY", "h264", 0) == b"ps-\x00"
-    assert decrypt_packs([b"ps-"], "KEY", "h264", 0) == [b"ps-"]  # cut back to its own length
+    sizes: list[int] = []
+
+    def decrypt(ps: bytes, code: str, nalu_header_size: int) -> bytes:
+        sizes.append(nalu_header_size)
+        return ps.upper()
+
+    monkeypatch.setattr("pyezvizapi.decrypt_hikvision_ps_video", decrypt)
+    assert _decrypt(b"ps-", "KEY", "h264", 0) == b"PS-"
+    assert decrypt_packs([b"ps-"], "KEY", "h264", 0) == [b"PS-"]
+    assert sizes == [0, 0]  # not the one byte H.264 gets by default
 
 
 @pytest.mark.parametrize(
