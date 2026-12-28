@@ -46,6 +46,7 @@ Any camera the EZVIZ Open Platform can play should work. Tested so far:
 | HB90 | Battery camera with two lenses | Both lenses live at once with *Video track* 1 and *Live, other lens* ([#37](https://github.com/bvis/ezviz-cloud-hass/issues/37)) |
 | H6C, H8c | Cameras | Live camera works ([#37](https://github.com/bvis/ezviz-cloud-hass/issues/37)) |
 | DB1 (`CS-DB1-A0-1B3WPFR`) | Wired doorbell, H.264 | Live camera works, encryption on ([#71](https://github.com/bvis/ezviz-cloud-hass/issues/71)) |
+| TY1 (`CS-TY1-R101-1G2WF`) | Indoor pan and tilt camera, H.264 | Live camera works, encryption on ([#71](https://github.com/bvis/ezviz-cloud-hass/issues/71)) |
 
 If you try another model, please open an issue with the result, good or bad, so this table can grow.
 

@@ -640,6 +640,63 @@ def test_rtp_closes_a_picture_when_the_timestamp_moves_on() -> None:
     assert _rtp_nals(out) == [IDR]
 
 
+# H.264 as the TY1 sends it: one extra header byte, then the unit as the camera encrypted it.
+WRAPPED_SPS = b"\x67" + bytes.fromhex("9a41f20c5b7e13d8a6044fe19c2b7d30") + b"\x11\x22"
+WRAPPED_PPS = b"\x68\x68\xee\x3c\x80"  # too short to encrypt: its own header shows
+
+
+def _h264_keyframe(rtp: RtpToPs, sps: bytes, pps: bytes, idr: bytes) -> bytes:
+    """Feed a keyframe: the parameter sets whole, the picture in two fragments."""
+    out = rtp.feed(_rtp(sps, marker=False))
+    out += rtp.feed(_rtp(pps, seq=2, marker=False))
+    out += rtp.feed(_rtp(b"\x7c\x85" + idr[1:3], seq=3, marker=False))
+    return out + rtp.feed(_rtp(b"\x7c\x45" + idr[3:], seq=4))
+
+
+def test_rtp_drops_the_extra_header_byte_before_each_encrypted_h264_unit() -> None:
+    rtp = RtpToPs()
+    idr = b"\x65\x3b\x90\x17\xc4\x5e"
+    out = _h264_keyframe(rtp, WRAPPED_SPS, WRAPPED_PPS, idr)
+    assert rtp.wrapped is True
+    assert b"\x00\x00\x01\xbc" in out  # still a keyframe: the extra byte says what the unit is
+    assert _rtp_nals(out) == [WRAPPED_SPS[1:], WRAPPED_PPS[1:], idr[1:]]
+    assert "wrapped True" in rtp.summary()
+    later = rtp.feed(_rtp(b"\x61\x2f\x90\x17", seq=5, ts=6000))
+    assert _rtp_nals(later) == [b"\x2f\x90\x17"]
+
+
+@pytest.mark.parametrize(
+    ("sps", "pps", "wrapped"),
+    [
+        (b"\x67\x4d\x00\x1f", b"\x68\xee\x3c\x80", False),  # reads as sent
+        (b"\x67\x67\x4d\x00\x1f", WRAPPED_PPS, True),  # reads one byte on: wrapped, not encrypted
+        (WRAPPED_SPS, WRAPPED_PPS, True),
+        (WRAPPED_SPS, b"\x68\xee\x3c\x80", False),  # encrypted behind its real header
+        (
+            WRAPPED_SPS,
+            b"\x68" + WRAPPED_SPS[1:17],
+            False,
+        ),  # long enough to be encrypted: no telling
+        (b"\x67\x9a\x41", WRAPPED_PPS, False),  # too short to judge
+    ],
+)
+def test_rtp_tells_a_wrapped_h264_camera_by_its_parameter_sets(
+    sps: bytes, pps: bytes, wrapped: bool
+) -> None:
+    rtp = RtpToPs()
+    out = _h264_keyframe(rtp, sps, pps, b"\x65\x88\x84\x21\x7f")
+    assert rtp.wrapped is wrapped
+    strip = 1 if wrapped else 0
+    assert _rtp_nals(out)[:2] == [sps[strip:], pps[strip:]]
+
+
+def test_rtp_leaves_h264_as_sent_until_a_parameter_set_tells() -> None:
+    rtp = RtpToPs()
+    out = rtp.feed(_rtp(b"\x65\x88\x84"))
+    assert rtp.wrapped is None
+    assert _rtp_nals(out) == [b"\x65\x88\x84"]
+
+
 CLEAR_SET = b"\x00\x00\x01\x40\x01\x0c\x01\xff\xff\x01\x60"
 NOISE_SET = b"\x00\x00\x01\x40\x01\x36\x45\x23\x0e\x9a\x68"
 
