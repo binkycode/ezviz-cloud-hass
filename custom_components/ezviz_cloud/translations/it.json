@@ -196,5 +196,11 @@
     "invalid_auth": {
       "message": "EZVIZ ha rifiutato AppKey/AppSecret: {error}"
     }
+  },
+  "issues": {
+    "wrong_code": {
+      "title": "Il codice salvato per {name} non decifra il suo video",
+      "description": "Il video di {name} ({serial}) non si può leggere con il codice di verifica salvato, quindi non c'è immagine.\n\nApri l'integrazione EZVIZ Cloud, premi **Configura** → **Codici di verifica** e scrivi di nuovo il codice: le sei lettere maiuscole sull'etichetta della videocamera, oppure la password di crittografia se l'hai cambiata nell'app EZVIZ (maiuscole e minuscole contano).\n\nQuesto messaggio scompare quando cambi il codice o quando il video si può leggere. Se il codice è sicuramente giusto, apri una segnalazione indicando il modello della videocamera."
+    }
   }
 }

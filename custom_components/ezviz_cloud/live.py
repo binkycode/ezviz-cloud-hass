@@ -86,11 +86,14 @@ class LiveStream:
         camera: Camera,
         code: Callable[[], str | None],
         token: str | None = None,
+        on_code_checked: Callable[[bool], None] | None = None,
     ) -> None:
         self._hass = hass
         self._account = account
         self.camera = camera
         self._code = code
+        # Told at each open whether the video can be read with the saved code.
+        self._on_code_checked = on_code_checked
         # Each reader with the video track it wants: None follows ``track``,
         # OTHER_TRACK takes the other one.
         self._readers: dict[asyncio.Queue[_Item], int | None] = {}
@@ -324,6 +327,8 @@ class LiveStream:
                 "yes" if sent else "no",
                 "yes" if fits else "no",
             )
+            if self._on_code_checked is not None:
+                self._on_code_checked(bool(sent or fits))
             if sent and not fits:
                 self._warn_once(
                     "%s (%s) sends video that is not encrypted, so the verification code "
